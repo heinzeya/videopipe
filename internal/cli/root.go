@@ -19,6 +19,7 @@ for video processing, media automation, and AI pipelines.`,
 		NewInspectCmd(),
 		NewProcessorsCmd(),
 		NewVersionCmd(),
+		NewProcessCmd(),
 	)
 
 	return cmd
