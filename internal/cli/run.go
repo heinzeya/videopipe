@@ -2,8 +2,8 @@ package cli
 
 import (
 	"fmt"
-	"os"
 
+	"github.com/heinzeya/videopipe/internal/workflow"
 	"github.com/spf13/cobra"
 )
 
@@ -21,10 +21,6 @@ func NewRunCmd() *cobra.Command {
 		Use:   "run <workflow.yaml>",
 		Short: "Execute a video processing workflow",
 		Args:  cobra.ExactArgs(1),
-
-		Example: `  videopipe run workflow.yaml
-  videopipe run workflow.yaml --workers 4
-  videopipe run workflow.yaml --dry-run`,
 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runWorkflow(cmd, args[0], opts)
@@ -63,29 +59,90 @@ func runWorkflow(
 	path string,
 	opts *RunOptions,
 ) error {
-
 	if opts.Workers < 1 {
-		return fmt.Errorf("workers must be greater than zero")
+		return fmt.Errorf(
+			"workers must be greater than zero",
+		)
 	}
 
-	info, err := os.Stat(path)
+	wf, err := workflow.Load(path)
 	if err != nil {
-		return fmt.Errorf("access workflow: %w", err)
+		return err
 	}
 
-	if info.IsDir() {
-		return fmt.Errorf("workflow must be a file")
+	if err := workflow.Validate(wf); err != nil {
+		return fmt.Errorf(
+			"validation failed: %w", err,
+		)
+	}
+
+	dag, err := workflow.BuildDAG(wf)
+	if err != nil {
+		return err
 	}
 
 	if err := cmd.Context().Err(); err != nil {
 		return err
 	}
 
-	cmd.Printf("Workflow: %s\n", path)
-	cmd.Printf("Workers:  %d\n", opts.Workers)
-	cmd.Printf("Output:   %s\n", opts.Output)
-	cmd.Printf("Dry run:  %t\n", opts.DryRun)
-	cmd.Printf("Verbose:  %t\n", opts.Verbose)
+	if opts.DryRun {
+		return printExecutionPlan(cmd, wf, dag, opts)
+	}
 
-	return fmt.Errorf("workflow engine not implemented yet")
+	// Integrate the execution engine here.
+	return fmt.Errorf(
+		"workflow engine not implemented yet",
+	)
+}
+
+func printExecutionPlan(
+	cmd *cobra.Command,
+	wf *workflow.Workflow,
+	dag *workflow.DAG,
+	opts *RunOptions,
+) error {
+	levels, err := dag.ExecutionLevels()
+	if err != nil {
+		return err
+	}
+
+	out := cmd.OutOrStdout()
+
+	fmt.Fprintf(out, "Workflow: %s\n", wf.Name)
+	fmt.Fprintf(out, "Input:    %s\n", wf.Input)
+	fmt.Fprintf(out, "Workers:  %d\n", opts.Workers)
+	fmt.Fprintf(out, "Output:   %s\n", opts.Output)
+	fmt.Fprintf(out, "Steps:    %d\n", len(wf.Steps))
+
+	fmt.Fprintln(out, "\nExecution plan:")
+
+	for i, level := range levels {
+		fmt.Fprintf(out, "\nLevel %d\n", i+1)
+
+		for _, id := range level {
+			step := dag.Steps[id]
+
+			fmt.Fprintf(
+				out,
+				"  - %-15s %s\n",
+				step.ID,
+				step.Uses,
+			)
+
+			if opts.Verbose {
+				fmt.Fprintf(
+					out,
+					"    Dependencies: %v\n",
+					step.Needs,
+				)
+			}
+		}
+	}
+
+	fmt.Fprintln(
+		out,
+		"\nDry run completed. No tasks executed.",
+	)
+
+	return nil
 }

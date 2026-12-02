@@ -1,14 +1,9 @@
 package workflow
 
 type Workflow struct {
-	Name  string `yaml:"name"`
-	Input string `yaml:"input"`
-	Steps []Step `yaml:"steps"`
-}
-
-type Step struct {
-	ID    string         `yaml:"id"`
-	Uses  string         `yaml:"uses"`
-	Needs []string       `yaml:"needs,omitempty"`
-	With  map[string]any `yaml:"with,omitempty"`
+	Name        string `yaml:"name"`
+	Description string `yaml:"description,omitempty"`
+	Version     string `yaml:"version,omitempty"`
+	Input       string `yaml:"input"`
+	Steps       []Step `yaml:"steps"`
 }

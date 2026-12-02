@@ -2,8 +2,8 @@ package cli
 
 import (
 	"fmt"
-	"os"
 
+	"github.com/heinzeya/videopipe/internal/workflow"
 	"github.com/spf13/cobra"
 )
 
@@ -15,22 +15,31 @@ func NewValidateCmd() *cobra.Command {
 		Args:    cobra.ExactArgs(1),
 
 		RunE: func(cmd *cobra.Command, args []string) error {
-			path := args[0]
-
-			info, err := os.Stat(path)
+			wf, err := workflow.Load(args[0])
 			if err != nil {
-				return fmt.Errorf("access workflow: %w", err)
+				return err
 			}
 
-			if info.IsDir() {
-				return fmt.Errorf("workflow must be a file")
+			if err := workflow.Validate(wf); err != nil {
+				return fmt.Errorf(
+					"validation failed: %w", err,
+				)
 			}
 
-			cmd.Printf("Workflow file found: %s\n", path)
-
-			return fmt.Errorf(
-				"YAML validation not implemented yet",
+			fmt.Fprintln(
+				cmd.OutOrStdout(),
+				"Workflow is valid.",
 			)
+
+			fmt.Fprintf(
+				cmd.OutOrStdout(),
+				"Name:  %s\nInput: %s\nSteps: %d\n",
+				wf.Name,
+				wf.Input,
+				len(wf.Steps),
+			)
+
+			return nil
 		},
 	}
 }

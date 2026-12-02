@@ -1,0 +1,43 @@
+name: prepare-video
+description: Prepare video for online streaming
+version: "1.0"
+
+input: ./input.mp4
+
+steps:
+  - id: inspect
+    name: Inspect video metadata
+    uses: video/inspect
+
+  - id: compress
+    name: Compress original video
+    uses: video/compress
+    needs: [inspect]
+    retries: 2
+    with:
+      codec: libx264
+      crf: 23
+      preset: medium
+
+  - id: thumbnail
+    name: Generate thumbnail
+    uses: video/thumbnail
+    needs: [inspect]
+    with:
+      timestamp: "00:00:05"
+      width: 320
+
+  - id: audio
+    name: Extract audio
+    uses: audio/extract
+    needs: [inspect]
+    with:
+      format: mp3
+
+  - id: hls
+    name: Generate HLS streaming files
+    uses: video/hls
+    needs: [compress]
+    with:
+      resolutions: [1080, 720, 480]
+      segment_duration: 6
