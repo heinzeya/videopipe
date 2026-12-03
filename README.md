@@ -2,8 +2,6 @@
   <img src="./assets/logo.png" alt="VideoPipe" width="180">
 </p>
 
-<h1 align="center">VideoPipe</h1>
-
 <p align="center">
   Declarative video processing workflows,
   powered by Go and FFmpeg.
@@ -19,8 +17,6 @@
   <img src="https://img.shields.io/badge/Go-00ADD8?style=flat-square&logo=go&logoColor=white">
   <img src="https://img.shields.io/badge/FFmpeg-007808?style=flat-square&logo=ffmpeg&logoColor=white">
 </p>
-
-# VideoPipe
 
 **Declarative video processing workflows, powered by Go and FFmpeg.**
 
