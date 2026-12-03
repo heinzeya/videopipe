@@ -18,12 +18,6 @@
   <img src="https://img.shields.io/badge/FFmpeg-007808?style=flat-square&logo=ffmpeg&logoColor=white">
 </p>
 
-**Declarative video processing workflows, powered by Go and FFmpeg.**
-
-VideoPipe is an open-source workflow engine for video processing and media automation. Define your pipelines using simple YAML configurations and execute them with concurrent processing, dependency management, automatic retries, and extensible processors.
-
-Define once. Run anywhere.
-
 ## Why VideoPipe?
 
 Building video processing infrastructure often involves complex FFmpeg commands, custom scripts, dependency management, and error handling.
