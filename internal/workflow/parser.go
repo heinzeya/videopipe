@@ -33,18 +33,15 @@ func Parse(reader io.Reader) (*Workflow, error) {
 		)
 	}
 
-	// Reject additional YAML documents.
 	var extra any
 
 	if err := decoder.Decode(&extra); err != io.EOF {
 		if err != nil {
-			return nil, fmt.Errorf(
-				"parse workflow: %w", err,
-			)
+			return nil, err
 		}
 
 		return nil, fmt.Errorf(
-			"workflow must contain a single YAML document",
+			"expected one YAML document",
 		)
 	}
 

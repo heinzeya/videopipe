@@ -1,163 +1,94 @@
 package workflow
 
-import "fmt"
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+var validID = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]*$`)
 
 type DAG struct {
 	Steps      map[string]Step
 	Dependents map[string][]string
 	InDegree   map[string]int
-
-	order []string
+	order      []string
 }
 
-func BuildDAG(wf *Workflow) (*DAG, error) {
-	if wf == nil {
-		return nil, fmt.Errorf("workflow is nil")
+func Validate(w *Workflow) error { _, err := BuildDAG(w); return err }
+func BuildDAG(w *Workflow) (*DAG, error) {
+	if w == nil || strings.TrimSpace(w.Name) == "" || strings.TrimSpace(w.Input) == "" || len(w.Steps) == 0 {
+		return nil, fmt.Errorf("workflow requires name, input and steps")
 	}
-
-	dag := &DAG{
-		Steps:      make(map[string]Step),
-		Dependents: make(map[string][]string),
-		InDegree:   make(map[string]int),
-	}
-
-	// Initialize all nodes.
-	for _, step := range wf.Steps {
-		if _, exists := dag.Steps[step.ID]; exists {
-			return nil, fmt.Errorf(
-				"duplicate step ID: %q", step.ID,
-			)
+	d := &DAG{Steps: map[string]Step{}, Dependents: map[string][]string{}, InDegree: map[string]int{}}
+	for _, s := range w.Steps {
+		if !validID.MatchString(s.ID) || strings.TrimSpace(s.Uses) == "" || s.Retries < 0 || s.Retries > 100 {
+			return nil, fmt.Errorf("invalid step %q (retries must be 0–100)", s.ID)
 		}
-
-		dag.Steps[step.ID] = step
-		dag.InDegree[step.ID] = 0
-		dag.order = append(dag.order, step.ID)
+		if _, ok := d.Steps[s.ID]; ok {
+			return nil, fmt.Errorf("duplicate step %q", s.ID)
+		}
+		d.Steps[s.ID] = s
+		d.order = append(d.order, s.ID)
+		d.InDegree[s.ID] = 0
 	}
-
-	// Build dependency edges.
-	for _, step := range wf.Steps {
-		seen := make(map[string]bool)
-
-		for _, dependency := range step.Needs {
-			if _, exists := dag.Steps[dependency]; !exists {
-				return nil, fmt.Errorf(
-					"unknown dependency: %q",
-					dependency,
-				)
+	for _, s := range w.Steps {
+		seen := map[string]bool{}
+		for _, n := range s.Needs {
+			if _, ok := d.Steps[n]; !ok || seen[n] || n == s.ID {
+				return nil, fmt.Errorf("invalid dependency %q for %q", n, s.ID)
 			}
-
-			if seen[dependency] {
-				return nil, fmt.Errorf(
-					"duplicate dependency %q in step %q",
-					dependency,
-					step.ID,
-				)
+			seen[n] = true
+			d.Dependents[n] = append(d.Dependents[n], s.ID)
+			d.InDegree[s.ID]++
+		}
+		if s.Source != "" && s.Source != "input" {
+			p := strings.Split(s.Source, ".")
+			if len(p) != 2 || !seen[p[0]] || p[1] == "" {
+				return nil, fmt.Errorf("step %q source must reference a direct dependency artifact (step.key)", s.ID)
 			}
-
-			seen[dependency] = true
-
-			dag.Dependents[dependency] = append(
-				dag.Dependents[dependency],
-				step.ID,
-			)
-
-			dag.InDegree[step.ID]++
 		}
 	}
-
-	// Detect circular dependencies.
-	if _, err := dag.TopologicalSort(); err != nil {
+	if _, err := d.ExecutionLevels(); err != nil {
 		return nil, err
 	}
-
-	return dag, nil
+	return d, nil
 }
-
-func (d *DAG) TopologicalSort() ([]string, error) {
-	inDegree := d.copyInDegree()
-
-	queue := make([]string, 0, len(d.Steps))
-	result := make([]string, 0, len(d.Steps))
-
-	// Find all steps with no dependencies.
-	for _, id := range d.order {
-		if inDegree[id] == 0 {
-			queue = append(queue, id)
-		}
-	}
-
-	for len(queue) > 0 {
-		current := queue[0]
-		queue = queue[1:]
-
-		result = append(result, current)
-
-		for _, dependent := range d.Dependents[current] {
-			inDegree[dependent]--
-
-			if inDegree[dependent] == 0 {
-				queue = append(queue, dependent)
-			}
-		}
-	}
-
-	if len(result) != len(d.Steps) {
-		return nil, fmt.Errorf(
-			"workflow contains circular dependencies",
-		)
-	}
-
-	return result, nil
-}
-
-func (d *DAG) copyInDegree() map[string]int {
-	result := make(map[string]int, len(d.InDegree))
-
-	for id, degree := range d.InDegree {
-		result[id] = degree
-	}
-
-	return result
-}
-
 func (d *DAG) ExecutionLevels() ([][]string, error) {
-	inDegree := d.copyInDegree()
-
-	var levels [][]string
+	counts := map[string]int{}
 	var ready []string
-
-	processed := 0
-
 	for _, id := range d.order {
-		if inDegree[id] == 0 {
+		counts[id] = d.InDegree[id]
+		if counts[id] == 0 {
 			ready = append(ready, id)
 		}
 	}
-
+	var levels [][]string
+	n := 0
 	for len(ready) > 0 {
-		currentLevel := ready
-		levels = append(levels, currentLevel)
-
+		current := ready
+		levels = append(levels, current)
 		ready = nil
-
-		for _, id := range currentLevel {
-			processed++
-
-			for _, dependent := range d.Dependents[id] {
-				inDegree[dependent]--
-
-				if inDegree[dependent] == 0 {
-					ready = append(ready, dependent)
+		for _, id := range current {
+			n++
+			for _, child := range d.Dependents[id] {
+				counts[child]--
+				if counts[child] == 0 {
+					ready = append(ready, child)
 				}
 			}
 		}
 	}
-
-	if processed != len(d.Steps) {
-		return nil, fmt.Errorf(
-			"workflow contains circular dependencies",
-		)
+	if n != len(d.Steps) {
+		return nil, fmt.Errorf("workflow contains circular dependencies")
 	}
-
 	return levels, nil
+}
+func (d *DAG) TopologicalSort() ([]string, error) {
+	levels, err := d.ExecutionLevels()
+	var order []string
+	for _, l := range levels {
+		order = append(order, l...)
+	}
+	return order, err
 }

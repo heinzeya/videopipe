@@ -1,0 +1,24 @@
+name: prepare-video
+input: ./input.mp4
+steps:
+  - id: inspect
+    uses: video/inspect
+  - id: compress
+    uses: video/compress
+    needs: [inspect]
+    retries: 2
+    with:
+      crf: 23
+      preset: fast
+  - id: audio
+    uses: audio/extract
+    needs: [inspect]
+    with:
+      format: mp3
+  - id: thumbnail
+    uses: video/thumbnail
+    needs: [compress]
+    source: compress.video
+    with:
+      timestamp: "1"
+      width: 320
